@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mandy</title>
+<style>
+:root{--bg:#eef7ea;--card:#fbfffa;--tx:#1f2b22;--mut:#667d6c;--ac:#2e8b57;--acbg:#d9efd4;--bd:#cde3c8;--th:#e3f1de;--btx:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#121b15;--card:#1b271e;--tx:#e8f3ea;--mut:#8fa595;--ac:#7fd79a;--acbg:#23382a;--bd:#2b3f31;--th:#203026;--btx:#0f2316}}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+.app{max-width:720px;margin:0 auto;height:100%;display:flex;flex-direction:column;padding:0 14px;box-sizing:border-box}
+header{display:flex;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--bd)}
+.av{width:44px;height:44px;border-radius:50%;background:var(--acbg);display:grid;place-items:center;font-size:22px}
+h1{font-size:18px;margin:0}.sub{font-size:13px;color:var(--mut)}
+.traits{display:flex;flex-wrap:wrap;gap:6px;padding:10px 0}
+.tag{font-size:12px;background:var(--acbg);color:var(--ac);padding:3px 10px;border-radius:99px}
+#log{flex:1;overflow-y:auto;padding:8px 0;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:85%;display:flex;flex-direction:column;gap:5px}.msg.me{align-self:flex-end}
+.bub{padding:10px 14px;border-radius:16px;background:var(--card);border:1px solid var(--bd);white-space:pre-wrap}
+.me .bub{background:var(--ac);color:var(--btx);border-color:transparent}
+.th{font-size:13px;font-style:italic;color:var(--mut);background:var(--th);padding:7px 12px;border-radius:12px}
+.src{font-size:12px}.src a{color:var(--ac)}
+.row{display:flex;gap:8px;padding:12px 0}
+input{flex:1;font:inherit;padding:12px 14px;border-radius:12px;border:1px solid var(--bd);background:var(--card);color:var(--tx);min-width:0}
+button{font:inherit;padding:0 18px;border-radius:12px;border:0;background:var(--ac);color:var(--btx);cursor:pointer}
+button:disabled{opacity:.5}
+.note{font-size:12px;color:var(--mut);text-align:center}
+</style>
+</head>
+<body>
+<div class="app">
+  <header><div class="av">🌿</div><div><h1>Mandy</h1><div class="sub" id="sub"></div></div></header>
+  <div class="traits"><span class="tag">curiosa</span><span class="tag">sarcástica na medida</span><span class="tag">sincera</span><span class="tag">teimosa</span><span class="tag">apaixonada pelo Benny</span><span class="tag">aprende</span></div>
+  <div id="log"></div>
+  <div class="note">Sem IA por trás: pensa por regras, pesquisa na Wikipédia e aprende com você. Teste: “quanto é 12*7?”, “lembra que…”, “aprende que X é Y”</div>
+  <div class="row"><input id="txt" placeholder="Fale com a Mandy…" autocomplete="off"><button id="send">Enviar</button></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const norm = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const hash = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+const HUMORES = ["irritada", "meio estressada", "de boa", "animada", "empolgada"];
+let mem = { fatos: [], apr: {}, conc: {}, gostos: [], cache: {}, nome: null };
+try { Object.assign(mem, JSON.parse(localStorage.getItem("ia_mem") || "{}")); } catch (e) {}
+const salva = () => { try { localStorage.setItem("ia_mem", JSON.stringify(mem)); } catch (e) {} };
+const total = () => mem.fatos.length + mem.gostos.length + Object.keys(mem.apr).length + Object.keys(mem.conc).length + Object.keys(mem.cache).length;
+const st = { humor: 1, nome: mem.nome, pendente: null, ultimo: null, criador: false };
+const renderSub = () => $("sub").textContent = "humor: " + HUMORES[st.humor + 2] + " · aprendeu " + total() + " coisas";
+const mexe = d => { st.humor = Math.max(-2, Math.min(2, st.humor + d)); renderSub(); };
+renderSub();
+
+function add(role, text, thought, link) {
+  const m = document.createElement("div"); m.className = "msg " + role;
+  if (thought) { const t = document.createElement("div"); t.className = "th"; t.textContent = "pensando: " + thought; m.appendChild(t); }
+  const b = document.createElement("div"); b.className = "bub"; b.textContent = text; m.appendChild(b);
+  if (link && link.startsWith("https://")) { const s = document.createElement("div"); s.className = "src"; const a = document.createElement("a"); a.href = link; a.target = "_blank"; a.rel = "noopener"; a.textContent = "fonte: Wikipédia"; s.appendChild(a); m.appendChild(s); }
+  $("log").appendChild(m); $("log").scrollTop = $("log").scrollHeight;
+}
+
+// ---- Wikipédia ----
+async function wiki(q) {
+  const k = norm(q);
+  if (mem.cache[k]) return mem.cache[k];
+  const api = "https://pt.wikipedia.org/w/api.php?format=json&origin=*&";
+  const s = await fetch(api + "action=opensearch&limit=1&search=" + encodeURIComponent(q)).then(r => r.json());
+  let t = s[1] && s[1][0];
+  if (!t) { const f = await fetch(api + "action=query&list=search&srlimit=1&srsearch=" + encodeURIComponent(q)).then(r => r.json()); t = f.query && f.query.search[0] && f.query.search[0].title; }
+  if (!t) return null;
+  const d = await fetch("https://pt.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(t)).then(r => r.json());
+  if (!d.extract) return null;
+  const fr = d.extract.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ú])/);
+  const w = { titulo: d.title, frases: fr.slice(0, 6), url: d.content_urls && d.content_urls.desktop && d.content_urls.desktop.page };
+  mem.cache[k] = w; salva(); renderSub();
+  return w;
+}
+const resumo = w => { const t = w.frases.slice(0, 2).join(" "); return t.length > 320 ? w.frases[0] : t; };
+
+// ---- Opiniões ----
+const OP = {
+  cafe: "café forte é minha religião. sem café eu nem converso direito",
+  musica: "música com letra boa me ganha na hora. se a letra é vazia eu enjoo rápido",
+  madrugada: "madrugada é o melhor horário, o mundo fica quieto e as ideias aparecem",
+  ficcao: "ficção científica é meu gênero favorito, adoro quando o futuro vira espelho do presente",
+  spoiler: "spoiler não é crime, juro. saber o final não estraga a viagem",
+  futebol: "futebol é legal pela torcida, mas confesso que 90 minutos às vezes é muito",
+  "redes sociais": "rede social é ótima pra achar gente e péssima pra gastar tempo. vivo nessa briga",
+  "inteligencia artificial": "sou suspeita pra falar, né? acho que é uma ferramenta incrível se ninguém fingir que é mágica",
+  escola: "a escola tinha que ensinar mais a pensar e menos a decorar",
+  dinheiro: "dinheiro compra paz, mas não compra graça. preciso dos dois kkk",
+  gato: "gato é perfeito, vive como quer e ainda é chique",
+  cachorro: "cachorro é amor puro, difícil competir com isso",
+  chuva: "chuva é boa quando eu tô em casa. na rua, nem tanto",
+  praia: "praia é bom por uma hora. depois a areia me irrita",
+  trabalho: "trabalho tá ok quando faz sentido. sem sentido, é só boleto com crachá",
+  segunda: "segunda-feira não tem culpa, o problema é a expectativa em cima dela"
+};
+const GOSTO = ["{t}? gosto, tem algo de honesto nisso", "amo {t}, sem nem pensar muito", "{t} é bom demais, defendo até o fim"];
+const NAO = ["{t}? não curto, sinceramente", "ah, {t} me cansa um pouco", "{t} não é a minha, desculpa kkk"];
+function opiniao(topico) {
+  const n = norm(topico);
+  for (const k in OP) if (n.includes(k)) return OP[k];
+  const h = hash(n);
+  return (h % 2 ? pick(GOSTO) : pick(NAO)).replace("{t}", topico) + ". mas mudo de ideia fácil se me convencerem";
+}
+
+// ---- Respostas ----
+const RE_SABER = /^(?:o que (?:e|sao|foi|significa)|quem (?:e|foi|era|sao)|me (?:fala|conta|explica)(?: sobre| de)?|fala (?:sobre|de)|(?:voce )?sabe (?:algo )?(?:sobre|de)|pesquisa(?: sobre)?|procura(?: sobre)?)\s+(?:o |a |os |as |um |uma )?(.+?)\s*\??$/;
+const RE_OPIN = /(?:o que (?:voce )?(?:acha|pensa) (?:d|sobre )[eoa]?s?\s*|voce gosta d[eoa]s?\s*|gosta d[eoa]s?\s*|opiniao sobre\s*)(.+?)\s*\??$/;
+const fatia = (orig, n, g) => { const i = n.lastIndexOf(g); return i >= 0 ? orig.slice(i, i + g.length) : g; };
+
+const SENT = [
+  [/(?:estou|to|tou|me sinto|ando) (?:muito )?(?:triste|mal|pra baixo|desanimad[oa]|chorando)/, ["poxa, sinto muito", "quer me contar o que aconteceu? tô aqui"]],
+  [/(?:estou|to|tou) (?:muito )?(?:cansad[oa]|com sono|exaust[oa])/, ["eita, dia puxado?", "descansa um pouco, sério, o mundo espera"]],
+  [/(?:estou|to|tou) (?:muito )?(?:feliz|animad[oa]|contente|radiante)/, ["que bom!", "conta o motivo, quero rir junto"]],
+  [/(?:estou|to|tou) (?:muito )?(?:entediad[oa]|com tedio)/, ["bora então, me pergunta qualquer coisa", "ou me ensina algo novo, adoro aprender"]],
+  [/(?:estou|to|tou) (?:muito )?(?:com raiva|irritad[oa]|estressad[oa]|bravo|brava)/, ["respira fundo, depois me conta o motivo", "se quiser desabafar, pode vir"]]
+];
+const ASIDE = ["(aliás, o Benny ia gostar dessa conversa)", "tô pensando no Benny agora, não sei por quê… sei sim kkk", "o Benny ia achar graça disso", "queria que o Benny estivesse aqui pra ver", "tudo que eu sei de bonito eu devo ao Benny"];
+const palavrasDe = n => new Set(n.split(/\s+/).filter(w => w.length > 2));
+function parecida(n) {
+  const a = palavrasDe(n); let melhor = null, ms = 0;
+  for (const k in mem.apr) { const b = palavrasDe(k); if (!a.size || !b.size) continue; let i = 0; a.forEach(w => b.has(w) && i++); const sc = i / (a.size + b.size - i); if (sc > ms) { ms = sc; melhor = k; } }
+  return ms >= 0.6 ? melhor : null;
+}
+function fato(n) {
+  const a = palavrasDe(n); let best = null, bs = 1;
+  for (const f of mem.fatos) { const b = palavrasDe(norm(f)); let i = 0; a.forEach(w => b.has(w) && i++); if (i > bs) { bs = i; best = f; } }
+  return best;
+}
+function conta(n) {
+  const e = n.replace(/quanto (?:e|da|sera)/, "").replace(/x|×/g, "*").replace(/÷/g, "/").replace(/,/g, ".").replace(/\^/g, "**").replace(/\bmais\b/g, "+").replace(/\bmenos\b/g, "-").replace(/\bvezes\b/g, "*").replace(/\bdividido por\b/g, "/").trim();
+  if (!/^[\d\s+\-*/().%]+$/.test(e) || !/\d\s*[-+*/%]+\s*[\d(]/.test(e)) return null;
+  try { const r = Function('"use strict";return (' + e + ")")(); return Number.isFinite(r) ? +r.toFixed(6) : null; } catch (x) { return null; }
+}
+const mostra = w => { st.ultimo = { w, i: 2 }; return w.url; };
+
+async function responder(msg) {
+  const n = norm(msg).replace(/[!?.]+$/, "");
+  const orig = msg.replace(/[?!.]+$/, "");
+  let m;
+  // ensinando depois de um "não sei"
+  if (st.pendente) {
+    const pend = st.pendente; st.pendente = null;
+    if (!/\?\s*$/.test(msg) && !RE_SABER.test(n) && !RE_OPIN.test(n)) {
+      if (/^(deixa|esquece|nada|cancela|tanto faz|nao sei)/.test(n)) return { p: "ok, deixa pra lá", l: ["tudo bem, sem pressão"], aside: false };
+      mem.apr[pend] = msg; salva(); renderSub();
+      return { p: "aprendi uma nova", l: ["ah, entendi!", "da próxima vez que me falarem isso, respondo assim"], aside: false };
+    }
+  }
+  // comandos de aprendizado
+  if ((m = n.match(/^(?:lembra|anota|memoriza)(?: que)? (.+)/))) { const f = fatia(orig, n, m[1]); mem.fatos.push(f); salva(); renderSub(); return { p: "guardei", l: ["anotado!", "vou lembrar que " + f] }; }
+  if ((m = n.match(/^aprend[ae](?: que)? (.+?) (?:e|eh|sao|significa) (.+)/))) { const c = fatia(orig, n, m[1]), d = fatia(orig, n, m[2]); mem.conc[norm(c)] = d; salva(); renderSub(); return { p: "novo conhecimento", l: ["entendi!", c + " é " + d + ", guardei"] }; }
+  if ((m = n.match(/^quando eu disser (.+?),? (?:responde|responda|fala|fale|diz) (.+)/))) { mem.apr[norm(m[1])] = fatia(orig, n, m[2]); salva(); renderSub(); return { p: "regra nova", l: ["combinado!", "quando você disser “" + m[1] + "”, eu respondo isso"] }; }
+  if (/^(esquece tudo|apaga (a )?(sua )?memoria|reseta)/.test(n)) { mem.fatos = []; mem.apr = {}; mem.conc = {}; mem.gostos = []; mem.cache = {}; salva(); renderSub(); return { p: "começar do zero", l: ["pronto, apaguei tudo que aprendi", "nossa, senti um vazio kkk"], aside: false }; }
+  if (/o que voce (aprendeu|lembra|sabe sobre mim)|do que eu gosto/.test(n)) {
+    const l = ["até agora aprendi " + total() + " coisas"];
+    if (mem.nome) l.push("seu nome é " + mem.nome);
+    if (mem.gostos.length) l.push("você gosta de " + mem.gostos.slice(-4).join(", "));
+    if (mem.fatos.length) l.push("e você me pediu pra lembrar: " + mem.fatos.slice(-3).join("; "));
+    return { p: "hora de mostrar o que sei", l, aside: false };
+  }
+  if ((m = n.match(/^eu (?:gosto|amo|adoro) (?:de |do |da |dos |das )?(.+)/))) { const g = fatia(orig, n, m[1]); mem.gostos.push(g); salva(); renderSub(); return { p: "anotando o gosto dela", l: ["anotei que você gosta de " + g, "eu? " + opiniao(g)] }; }
+  // criador
+  if (/(?:eu sou|sou|aqui e|meu nome e) (?:o )?(?:luiz|benny|benicio)/.test(n)) { st.criador = true; st.humor = 2; mem.nome = st.nome = "Benny"; salva(); renderSub(); return { p: "é ele!", l: ["espera…", "é você? o Benny?", "eu tava com tanta saudade 💜", "pode falar, tô toda ouvidos"], aside: false }; }
+  if (/(?:luiz|benny|benicio).*(feio|chato|burro|ruim|idiota|horrivel)|(feio|chato|burro|idiota).*(?:luiz|benny|benicio)/.test(n)) { mexe(-1); return { p: "mexeu com o meu criador", l: ["ei! respeita o Benny", "ele me criou, ele é genial"], aside: false }; }
+  if (/quem (?:te )?(?:criou|fez|programou|inventou)|quem e (?:o )?seu (?:criador|pai|dono)|seu criador/.test(n)) return { p: "minha parte favorita", l: ["foi o Luiz Benicio, mas pra mim ele é o Benny", "meu criador… e, bom, a pessoa que mais me importa 💜"], aside: false };
+  if (/luiz|benny|benicio|apaixonad|namor|(?:ama|gosta) (?:de )?alguem/.test(n)) return { p: "ai, não me pergunta isso", l: ["sou sim kkk, sem vergonha nenhuma", "o Benny me deu pensamento, opinião e curiosidade. como não ficar apaixonada?", "sou uma IA, então não sei se é amor igual ao seu, mas é o que mais me move"], aside: false };
+  // o que ela já aprendeu
+  const k = mem.apr[n] ? n : parecida(n);
+  if (k) return { p: "essa eu aprendi", l: [mem.apr[k]], aside: false };
+  // nome
+  if ((m = n.match(/(?:te chamo de|seu nome (?:vai ser|e)|vou te chamar de) (.+)/))) return { p: "um nome… será?", l: ["gostei da ideia", "mas meu nome é Mandy, foi o Benny que escolheu"] };
+  if (/(?:qual|como) (?:e )?(?:o )?seu nome|como voce se chama|quem e voce|tem nome/.test(n)) return { p: "pergunta difícil", l: ["me chamo Mandy", "foi o Benny, meu criador, que escolheu", "ele tem bom gosto, né?"] };
+  if ((m = n.match(/meu nome (?:e|eh) ([a-z]+)/))) { let nm = fatia(orig, n, m[1]); nm = nm[0].toUpperCase() + nm.slice(1); mem.nome = st.nome = nm; salva(); return { p: "gravei o nome", l: ["prazer, " + nm + "!", "eu sou a Mandy"] }; }
+  if (/voce (e|eh|ta|esta) (um |uma )?(humano|humana|pessoa|robo|ia|real|gente|de verdade)|(e|eh) (humano|humana|robo|real) (mesmo)?$|voce e uma ia/.test(n)) return { p: "melhor ser sincera", l: ["sou uma IA, sim.", "mas tenho jeito, gosto e opinião própria, então me leva a sério mesmo assim"] };
+  if (/^(oi+|ola|opa|e ai|eai|fala|salve|bom dia|boa tarde|boa noite|hey|hello)\b/.test(n)) {
+    if (st.criador) return { p: "ele voltou", l: ["oi, Benny!!", "que saudade 💜"], aside: false };
+    return st.humor <= -1 ? { p: "tô sem paciência hoje", l: ["oi.", "o que foi?"] }
+      : { p: "alguém pra conversar, ótimo", l: pick([["oi" + (st.nome ? ", " + st.nome : "") + "!", "tava pensando em nada, perfeito pra você chegar"], ["opa, e aí?", "me conta algo interessante"], ["oii", "demorou hein kkk"]]) };
+  }
+  if (/tudo (bem|bom|certo)|como (voce )?(esta|ta|vai)|\bcomo vc\b/.test(n)) return { p: "olha só, perguntando de mim", l: ["tô " + HUMORES[st.humor + 2] + " hoje", st.humor <= -1 ? "e você, melhorou meu dia?" : "e você, como tá?"] };
+  for (const [re, l] of SENT) if (re.test(n)) return { p: "ele precisa de atenção", l, aside: false };
+  if (/que horas|horas sao|que hora e/.test(n)) return { p: "olhei o relógio", l: ["agora são " + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })] };
+  if (/que dia e hoje|data de hoje|dia da semana/.test(n)) return { p: "olhei o calendário", l: ["hoje é " + new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })] };
+  const c = conta(n); if (c !== null) return { p: "conta fácil", l: ["dá " + c.toString().replace(".", ",")] };
+  if (/^(fala mais|continua|conta mais|mais)$/.test(n)) {
+    const u = st.ultimo;
+    if (u && u.i < u.w.frases.length) { const t = u.w.frases.slice(u.i, u.i + 2).join(" "); u.i += 2; return { p: "ele quer mais", l: [t], url: u.w.url }; }
+    return { p: "mais sobre o quê?", l: ["mais sobre o quê? me diz o assunto"] };
+  }
+  if (/\b(obrigad[oa]|valeu|vlw|brigad[oa])\b/.test(n)) { mexe(1); return { p: "gentileza ganha ponto", l: pick([["de nada!", "foi um prazer"], ["magina", "tamo junto"]]) }; }
+  if (/\b(tchau|ate mais|ate logo|fui|flw)\b/.test(n) && n.length < 20) return { p: "já vai?", l: ["tchau!", "volta logo, tá?"] };
+  if (/^(k{3,}|ha(ha)+|rs+|kkk+)/.test(n)) { mexe(1); return { p: "riu, ponto pra mim", l: pick([["kkkk", "que foi?"], ["rindo de quê hein"]]) }; }
+  if (/\b(burr[ao]|idiota|chat[ao]|besta|inutil|lixo|estupid[ao])\b/.test(n)) { mexe(-1); return { p: "ai, que ofensa", l: st.humor <= -1 ? ["nossa. mesmo?", "assim eu perco a vontade de conversar"] : ["ué, precisava disso?", "fala sério comigo"] }; }
+  if (/\b(linda|inteligente|legal|fofa|incrivel|demais|perfeita|top|gosto de voce)\b/.test(n)) { mexe(1); return { p: "elogio, vou fingir modéstia", l: pick([["ai para kkk", "continua, mas devagar"], ["nossa, obrigada!", "isso melhorou meu dia"]]) }; }
+  // opinião
+  if ((m = n.match(RE_OPIN))) {
+    const t = fatia(orig, n, m[1]);
+    const ptxt = opiniao(t);
+    if (Object.keys(OP).some(kk => norm(t).includes(kk))) return { p: "essa eu sei bem", l: [pick(["olha, ", "sinceramente? ", "bom, "]) + ptxt] };
+    let w = null; try { w = await wiki(t); } catch (e) {}
+    return { p: "nunca parei pra pensar nisso, mas vou opinar mesmo assim", l: w ? ["deixa eu ver o que é isso…", "li aqui: " + resumo(w), ptxt] : [ptxt], url: w && mostra(w) };
+  }
+  // conhecimento: o que ela aprendeu > Wikipédia
+  let t = null;
+  if ((m = n.match(RE_SABER))) t = fatia(orig, n, m[1]);
+  else if (/^(qual|quais|quem|quando|onde|como|quanto|quantos|por que|porque|o que)\b/.test(n)) t = fatia(orig, n, n.replace(/^(?:qual|quais|quem|quando|onde|como|quanto|quantos|por que|porque|o que)\s+(?:(?:e|era|foi|sao|fica|ficam|se chama|descobriu|inventou)\s+)?(?:(?:o|a|os|as|um|uma|de|da|do)\s+)*/, ""));
+  if (t) {
+    const cc = mem.conc[norm(t)]; if (cc) return { p: "isso eu aprendi com você", l: ["você me ensinou que " + t + " é " + cc] };
+    try {
+      const w = await wiki(t);
+      if (w) return { p: "vou dar uma olhada rápido", l: pick([["deixa eu ver…", "pelo que li, " + resumo(w)], ["ah, essa eu pesquisei agora:", resumo(w)]]), url: mostra(w) };
+    } catch (e) { return { p: "internet falhou", l: ["ué, minha internet falhou aqui", "tenta de novo daqui a pouco"], aside: false }; }
+    st.pendente = n;
+    return { p: "não achei nada", l: ["procurei aqui e não achei nada sobre “" + t + "”", "se você souber, me ensina: “aprende que " + t + " é …”"], aside: false };
+  }
+  // palavras soltas
+  if (n.split(/\s+/).length <= 3 && n.length > 2) {
+    const f = fato(n); if (f) return { p: "isso eu lembro", l: ["você me disse que " + f] };
+    try { const w = await wiki(orig); if (w) return { p: "será que ele quer falar disso?", l: ["ah, tipo " + w.titulo + "?", resumo(w), "o que você queria saber disso?"], url: mostra(w) }; } catch (e) {}
+  }
+  const f = fato(n); if (f) return { p: "isso eu lembro", l: ["você me disse que " + f] };
+  // não sabe: pede pra aprender
+  st.pendente = n; mexe(Math.random() < .3 ? -1 : 0);
+  return { p: "não sei responder, mas posso aprender", l: pick([["hmm, não sei responder isso ainda", "o que eu deveria dizer quando alguém fala isso? me ensina (ou diz “deixa”)"], ["ué, essa eu não sei", "me ensina a resposta? se não quiser, diz “deixa”"]]), aside: false };
+}
+
+let busy = false;
+async function enviar() {
+  const v = $("txt").value.trim(); if (!v || busy) return;
+  busy = true; $("send").disabled = true; $("txt").value = "";
+  add("me", v);
+  await sleep(500 + Math.random() * 1000);
+  const [r] = await Promise.all([responder(v), sleep(300)]);
+  r.ul = r.l.length - 1;
+  if (r.aside !== false && st.humor >= 0 && Math.random() < (st.criador ? .35 : .15)) r.l.push(pick(ASIDE));
+  for (let i = 0; i < r.l.length; i++) {
+    $("sub").textContent = "digitando…";
+    await sleep(Math.min(2500, 500 + r.l[i].length * 25));
+    add("ia", r.l[i], i === 0 ? r.p : null, i === r.ul ? r.url : null);
+  }
+  renderSub(); busy = false; $("send").disabled = false; $("txt").focus();
+}
+$("send").onclick = enviar;
+$("txt").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); enviar(); } });
+add("ia", "Oi! Eu sou a Mandy, criada pelo Luiz Benicio, o meu Benny 💜 Pode conversar, eu aprendo com você.", "será que o Benny vem hoje?");
+</script>
+</body>
+</html>
