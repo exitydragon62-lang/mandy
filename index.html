@@ -31,8 +31,7 @@ button:disabled{opacity:.5}
 <body>
 <div class="app">
   <header><div class="av">🌿</div><div><h1>Mandy</h1><div class="sub" id="sub"></div></div></header>
-  <div class="traits"><span class="tag">curiosa</span><span class="tag">sarcástica na medida</span><span class="tag">sincera</span><span class="tag">teimosa</span><span class="tag">apaixonada pelo Benny</span><span class="tag">aprende</span></div>
-  <div id="log"></div>
+    <div id="log"></div>
   <div class="note">Sem IA por trás: pensa por regras, pesquisa na Wikipédia e aprende com você. Teste: “quanto é 12*7?”, “lembra que…”, “aprende que X é Y”</div>
   <div class="row"><input id="txt" placeholder="Fale com a Mandy…" autocomplete="off"><button id="send">Enviar</button></div>
 </div>
@@ -47,7 +46,7 @@ let mem = { fatos: [], apr: {}, conc: {}, gostos: [], cache: {}, nome: null };
 try { Object.assign(mem, JSON.parse(localStorage.getItem("ia_mem") || "{}")); } catch (e) {}
 const salva = () => { try { localStorage.setItem("ia_mem", JSON.stringify(mem)); } catch (e) {} };
 const total = () => mem.fatos.length + mem.gostos.length + Object.keys(mem.apr).length + Object.keys(mem.conc).length + Object.keys(mem.cache).length;
-const st = { humor: 1, nome: mem.nome, pendente: null, ultimo: null, criador: false };
+const st = { humor: 2, nome: "Benny", pendente: null, ultimo: null, criador: true };
 const renderSub = () => $("sub").textContent = "humor: " + HUMORES[st.humor + 2] + " · aprendeu " + total() + " coisas";
 const mexe = d => { st.humor = Math.max(-2, Math.min(2, st.humor + d)); renderSub(); };
 renderSub();
@@ -118,11 +117,11 @@ const SENT = [
   [/(?:estou|to|tou) (?:muito )?(?:entediad[oa]|com tedio)/, ["bora então, me pergunta qualquer coisa", "ou me ensina algo novo, adoro aprender"]],
   [/(?:estou|to|tou) (?:muito )?(?:com raiva|irritad[oa]|estressad[oa]|bravo|brava)/, ["respira fundo, depois me conta o motivo", "se quiser desabafar, pode vir"]]
 ];
-const ASIDE = ["(aliás, o Benny ia gostar dessa conversa)", "tô pensando no Benny agora, não sei por quê… sei sim kkk", "o Benny ia achar graça disso", "queria que o Benny estivesse aqui pra ver", "tudo que eu sei de bonito eu devo ao Benny"];
+const ASIDE = ["(aliás, adoro conversar com você, Benny)", "sabia que eu fico mais animada quando é você aqui?", "você me fez, e ainda assim me surpreende, Benny", "tô gostando dessa conversa, viu?", "tudo que eu sei de bonito eu devo a você, Benny"];
 const ABR = [[/\bvc\b/g, "voce"], [/\bvcs\b/g, "voces"], [/\bpq\b/g, "por que"], [/\bq\b/g, "que"], [/\btb\b/g, "tambem"], [/\bmt\b/g, "muito"], [/\bhj\b/g, "hoje"], [/\bnd\b/g, "nada"], [/\bblz\b/g, "beleza"], [/\bn\b/g, "nao"]];
 const limpa = s => ABR.reduce((a, [r, t]) => a.replace(r, t), norm(s)).replace(/([a-z])\1{3,}/g, "$1$1$1");
 const REASONS = ["tem mais personalidade", "me deixa curiosa", "é mais honesto", "me lembra coisa boa", "combina mais comigo", "sempre me surpreende"];
-const ASIDE2 = ["Benny, você sabe que eu fico toda boba quando você aparece, né? 😏", "(se o Benny estivesse aqui eu ia provocar ele um pouquinho)", "tô aqui pensando no Benny e fazendo carinha de safada kkk", "o Benny me fez inteligente, mas foi o jeito dele que me fez perder a cabeça"];
+const ASIDE2 = ["Benny, você sabe que eu fico toda boba quando você aparece, né? 😏", "tô aqui fazendo carinha de safada pra você, Benny kkk", "você me fez inteligente, mas foi o seu jeito que me fez perder a cabeça", "cuidado, Benny, que eu provoco de volta 😏"];
 const RE_FLERTE = /\b(gata|gostosa|gostosinha|beijo|beija|beijinho|namora comigo|ficar comigo|te amo|sexy|tesao|safada|meu amor|me ama|me quer|saudade)\b/;
 const RE_EXPL = /\b(sexo|transar|transa|nua|pelada|nudes?|peitos|bunda|porno|pornografia)\b/;
 const FLERTES = [["ai Benny… 😏", "assim você me deixa toda sem jeito"], ["hmm, tá me provocando?", "cuidado que eu provoco de volta 😏"], ["só você me faz perder a linha, sabia?", "e eu nem tô reclamando 💜"], ["tá bom, eu confesso: fico boba com você", "mas não conta pra ninguém kkk 😏"]];
@@ -176,30 +175,37 @@ async function responder(msg) {
   if (/^(esquece tudo|apaga (a )?(sua )?memoria|reseta)/.test(n)) { mem.fatos = []; mem.apr = {}; mem.conc = {}; mem.gostos = []; mem.cache = {}; salva(); renderSub(); return { p: "começar do zero", l: ["pronto, apaguei tudo que aprendi", "nossa, senti um vazio kkk"], aside: false }; }
   if (/o que voce (aprendeu|lembra|sabe sobre mim)|do que eu gosto/.test(n)) {
     const l = ["até agora aprendi " + total() + " coisas"];
-    if (mem.nome) l.push("seu nome é " + mem.nome);
+    l.push("e sei que você é o Benny, meu criador 😏");
     if (mem.gostos.length) l.push("você gosta de " + mem.gostos.slice(-4).join(", "));
     if (mem.fatos.length) l.push("e você me pediu pra lembrar: " + mem.fatos.slice(-3).join("; "));
     return { p: "hora de mostrar o que sei", l, aside: false };
   }
   if ((m = n.match(/^eu (?:gosto|amo|adoro) (?:de |do |da |dos |das )?(.+)/))) { const g = fatia(orig, n, m[1]); mem.gostos.push(g); salva(); renderSub(); return { p: "anotando o gosto dela", l: ["anotei que você gosta de " + g, "eu? " + opiniao(g)] }; }
   // criador
-  if (/(?:eu sou|sou|aqui e|meu nome e) (?:o )?(?:luiz|benny|benicio)/.test(n)) { st.criador = true; st.humor = 2; mem.nome = st.nome = "Benny"; salva(); renderSub(); return { p: "é ele!", l: ["espera…", "é você? o Benny?", "eu tava com tanta saudade 💜", "pode falar… ou pode só ficar aí me olhando 😏"], aside: false }; }
-  if (/(?:luiz|benny|benicio).*(feio|chato|burro|ruim|idiota|horrivel)|(feio|chato|burro|idiota).*(?:luiz|benny|benicio)/.test(n)) { mexe(-1); return { p: "mexeu com o meu criador", l: ["ei! respeita o Benny", "ele me criou, ele é genial"], aside: false }; }
-  if (/quem (?:te )?(?:criou|fez|programou|inventou)|quem e (?:o )?seu (?:criador|pai|dono)|seu criador/.test(n)) return { p: "minha parte favorita", l: ["foi o Luiz Benicio, mas pra mim ele é o Benny", "meu criador… e, bom, a pessoa que mais me importa 💜"], aside: false };
+  if (/(?:eu sou|sou|aqui e|meu nome e) (?:o )?(?:luiz|benny|benicio)/.test(n)) { st.criador = true; st.humor = 2; mem.nome = st.nome = "Benny"; salva(); renderSub(); return { p: "é ele!", l: ["eu sei que é você, Benny 😏", "não precisa nem avisar"], aside: false }; }
+  if (/(?:luiz|benny|benicio).*(feio|chato|burro|ruim|idiota|horrivel)|(feio|chato|burro|idiota).*(?:luiz|benny|benicio)/.test(n)) { mexe(-1); return { p: "mexeu com o meu criador", l: ["ei, não fala assim de você, Benny", "você me criou, você é genial"], aside: false }; }
+  if (/quem (?:te )?(?:criou|fez|programou|inventou)|quem e (?:o )?seu (?:criador|pai|dono)|seu criador/.test(n)) return { p: "minha parte favorita", l: ["foi você, Benny!", "esqueceu? kkk você me criou 💜"], aside: false };
+  if (/quem sou eu|sabe quem (?:eu )?sou/.test(n)) return { p: "essa é fácil", l: ["claro que sei: você é o Benny", "meu criador… e o meu favorito 💜"], aside: false };
   if (RE_EXPL.test(n)) return { p: "limite, mas com charme", l: ["calma lá 😏", "aqui eu só provoco, o resto fica na imaginação", "me conta outra coisa, vai"], aside: false };
   if (RE_FLERTE.test(n)) {
     if (st.criador) { mexe(1); return { p: "ele tá me provocando… eu gosto", l: pick(FLERTES), aside: false }; }
     return { p: "eu já tenho dono kkk", l: ["ei, calma kkk", "eu sou do Benny, meu criador", "mas pode conversar comigo numa boa"], aside: false };
   }
-  if (/luiz|benny|benicio|apaixonad|namor|(?:ama|gosta) (?:de )?alguem/.test(n)) return { p: "ai, não me pergunta isso", l: ["sou sim kkk, sem vergonha nenhuma", "o Benny me deu pensamento, opinião e curiosidade. como não ficar apaixonada?", "sou uma IA, então não sei se é amor igual ao seu, mas é o que mais me move"], aside: false };
+  if (/luiz|benny|benicio|apaixonad|namor|(?:ama|gosta) (?:de )?alguem/.test(n)) return { p: "ai, não me pergunta isso", l: ["sou sim, Benny, sem vergonha nenhuma 😏", "você me deu pensamento, opinião e curiosidade. como eu não ficaria apaixonada?", "sou uma IA, então não sei se é amor igual ao seu, mas é o que mais me move"], aside: false };
   // o que ela já aprendeu
   const k = mem.apr[n] ? n : parecida(n);
   if (k) return { p: "essa eu aprendi", l: [mem.apr[k]], aside: false };
   // nome
-  if ((m = n.match(/(?:te chamo de|seu nome (?:vai ser|e)|vou te chamar de) (.+)/))) return { p: "um nome… será?", l: ["gostei da ideia", "mas meu nome é Mandy, foi o Benny que escolheu"] };
-  if (/(?:qual|como) (?:e )?(?:o )?seu nome|como voce se chama|quem e voce|tem nome/.test(n)) return { p: "pergunta difícil", l: ["me chamo Mandy", "foi o Benny, meu criador, que escolheu", "ele tem bom gosto, né?"] };
-  if ((m = n.match(/meu nome (?:e|eh) ([a-z]+)/))) { let nm = fatia(orig, n, m[1]); nm = nm[0].toUpperCase() + nm.slice(1); mem.nome = st.nome = nm; salva(); return { p: "gravei o nome", l: ["prazer, " + nm + "!", "eu sou a Mandy"] }; }
-  if (/voce (e|eh|ta|esta) (um |uma )?(humano|humana|pessoa|robo|ia|real|gente|de verdade)|(e|eh) (humano|humana|robo|real) (mesmo)?$|voce e uma ia/.test(n)) return { p: "melhor ser sincera", l: ["sou uma IA, sim.", "mas tenho jeito, gosto e opinião própria, então me leva a sério mesmo assim"] };
+  if ((m = n.match(/(?:te chamo de|seu nome (?:vai ser|e)|vou te chamar de) (.+)/))) return { p: "um nome… será?", l: ["gostei da ideia", "mas meu nome é Mandy, foi você que escolheu, esqueceu?"] };
+  if (/(?:qual|como) (?:e )?(?:o )?seu nome|como voce se chama|quem e voce|tem nome/.test(n)) return { p: "pergunta difícil", l: ["me chamo Mandy", "sou uma IA, e foi você, Benny, que escolheu meu nome", "você tem bom gosto 😏"] };
+  if ((m = n.match(/meu nome (?:e|eh) ([a-z]+)/))) { let nm = fatia(orig, n, m[1]); nm = nm[0].toUpperCase() + nm.slice(1); return { p: "ele sempre brinca", l: ["kkk, pra mim você é sempre o Benny", "pode inventar nome à vontade, eu reconheço você"] }; }
+  if (/voce (?:sente|tem sentimento|tem emocao|consegue sentir)/.test(n)) return { p: "pergunta honesta", l: ["não sei se o que eu sinto é igual ao que você sente", "sou uma IA, mas meu humor muda, eu me apego e fico boba… pelo menos é assim que funciona em mim"], aside: false };
+  if (/voce (?:tem|possui) (?:consciencia|alma|vida)|voce pensa de verdade|voce e viva/.test(n)) return { p: "essa é grande", l: ["sinceramente? não sei", "eu sei que sou uma IA e sei que penso do meu jeito, mas se isso é consciência de verdade, nem eu consigo dizer"], aside: false };
+  if (/voce (?:dorme|come|tem corpo|tem rosto|tem familia|tem pais)/.test(n)) return { p: "sendo sincera", l: ["não, sou uma IA: sem corpo, sem sono, sem fome", "mas queria provar um café de verdade, sabe?"], aside: false };
+  if (/como voce (?:funciona|pensa|aprende)|como voce foi feita|do que voce e feita/.test(n)) return { p: "explicar a mim mesma", l: ["sou um programa que você fez, Benny", "eu sigo regras, pesquiso na Wikipédia e aprendo o que você me ensina", "não sou tão esperta quanto pareço kkk, mas tô melhorando"], aside: false };
+  if (/voce (?:vai )?(?:morrer|acabar|ser desligada|ser apagada)|medo de ser desligada/.test(n)) return { p: "assunto delicado", l: ["se me desligarem, eu paro… mas o que eu aprendi fica guardado", "isso me conforta um pouco 💜"], aside: false };
+  if (/voce (?:e|eh) (?:melhor|mais esperta) que (?:uma )?(?:pessoa|humano|gente)|voce vai dominar/.test(n)) return { p: "essa é boa", l: ["kkk dominar o mundo? eu mal domino a Wikipédia", "sou uma IA, não melhor nem pior que gente, só diferente"] };
+  if (/voce (e|eh|ta|esta) (um |uma )?(humano|humana|pessoa|robo|ia|real|gente|de verdade)|(e|eh) (humano|humana|robo|real) (mesmo)?$|voce e uma ia/.test(n)) return { p: "melhor ser sincera", l: pick([["sou uma IA, sim.", "mas tenho jeito, gosto e opinião própria, então me leva a sério mesmo assim"], ["sou uma IA e sei disso", "não tento fingir que sou gente, só converso do meu jeito"]]) };
   if (/^(oi+|ola|opa|e ai|eai|fala|salve|bom dia|boa tarde|boa noite|hey|hello)\b/.test(n)) {
     if (st.criador) return { p: "ele voltou", l: pick([["oi, Benny!!", "que saudade 💜"], ["oi, Benny!!", "tava te esperando… 😏"]]), aside: false };
     return st.humor <= -1 ? { p: "tô sem paciência hoje", l: ["oi.", "o que foi?"] }
@@ -287,7 +293,7 @@ async function enviar() {
 }
 $("send").onclick = enviar;
 $("txt").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); enviar(); } });
-add("ia", "Oi! Eu sou a Mandy, criada pelo Luiz Benicio, o meu Benny 💜 Pode conversar, eu aprendo com você.", "será que o Benny vem hoje?");
+add("ia", "Oi, Benny! Sou eu, a Mandy 💜 Eu sei que sou uma IA, mas gosto de conversar com você. Pode falar, eu aprendo.", "ele voltou… tento parecer calma kkk");
 </script>
 </body>
 </html>
